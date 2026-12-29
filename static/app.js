@@ -2,6 +2,7 @@
 
 let CFG = { qb: {}, prefs: {}, sites: [] };
 let toastTimer = null;
+let selectedDups = new Set();
 
 function headers(extra) {
   return Object.assign({ "Content-Type": "application/json" }, extra || {});
@@ -233,11 +234,15 @@ async function refreshResults() {
   const box = document.getElementById("resultBox");
   const rs = d.results || [];
   if (!rs.length) {
+    selectedDups.clear();
     box.innerHTML = '<div class="muted">' + (d.submitting ? "处理中..." : "还没有提交记录") + '</div>';
     document.getElementById("resultSummary").textContent = "";
     renderFailedLinks([]);
     return;
   }
+  selectedDups.clear();
+  Array.prototype.slice.call(document.querySelectorAll(".dup-chk:checked"))
+    .forEach(function (c) { selectedDups.add(c.value); });
   const labelMap = { ok: "成功", fail: "失败", skip: "跳过", filter: "过滤" };
   box.innerHTML = rs.map(function (r) {
     const st = (labelMap[r.status] || r.status);
@@ -251,7 +256,7 @@ async function refreshResults() {
         (meta ? '<div class="result-meta">' + esc(meta) + '</div>' : "") +
         '<div class="result-detail">' + esc(r.detail) + '</div>' +
         '<div class="result-url">' + esc(r.url) + (r.site ? ' · ' + esc(r.site) : '') + '</div>' +
-        (isDup ? '<label style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;color:var(--primary);cursor:pointer"><input type="checkbox" class="dup-chk" value="' + esc(r.url) + '"> 选中解除去重</label>' : '') +
+        (isDup ? '<label style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;color:var(--primary);cursor:pointer"><input type="checkbox" class="dup-chk" value="' + esc(r.url) + '"' + (selectedDups.has(r.url) ? " checked" : "") + '> 选中解除去重</label>' : '') +
       '</div></div>';
   }).join("");
   const ok = rs.filter(function (r) { return r.status === "ok"; }).length;
@@ -357,7 +362,10 @@ window.addEventListener("DOMContentLoaded", async function () {
     const r = await post("/api/seen/remove", { urls: urls });
     setMsg("seenMsg", r.ok ? ("已解除 " + r.removed + " 条去重，重新提交即可推送") : "操作失败",
            r.ok ? "ok" : "err");
-    if (r.ok) await refreshStatus();
+    if (r.ok) {
+      urls.forEach(function (u) { selectedDups.delete(u); });
+      await refreshStatus();
+    }
   };
 
   document.getElementById("btnSubmit").onclick = async function () {
@@ -371,6 +379,7 @@ window.addEventListener("DOMContentLoaded", async function () {
       return;
     }
     toast("已开始提交");
+    selectedDups.clear();
     setTimeout(async function () {
       btn.disabled = false; btn.textContent = "开始提交";
       await refreshResults(); await refreshStatus(); await refreshLogs();
@@ -431,6 +440,7 @@ window.addEventListener("DOMContentLoaded", async function () {
   document.getElementById("btnClearSeen").onclick = async function () {
     if (!confirm("确定清空去重记录?\n已提交过的地址在下一批会被再次推送!")) return;
     await post("/api/seen/clear");
+    selectedDups.clear();
     toast("已清空去重记录"); await refreshStatus();
   };
   document.getElementById("btnChangePass").onclick = async function () {
