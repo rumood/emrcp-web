@@ -83,18 +83,25 @@ function toggleArchiveCustom() {
   document.getElementById("archiveCustomRow").style.display = mode === "custom" ? "" : "none";
 }
 
-function qbConfigPayload() {
-  const am = document.getElementById("archiveMode").value;
-  const archiveDir = am === "custom" ? document.getElementById("archiveCustom").value.trim() : am;
+function qbBasicPayload() {
   return {
     address: document.getElementById("qbUrl").value.trim(),
     username: document.getElementById("qbUser").value.trim(),
     password: document.getElementById("qbPass").value.trim(),
     tmdb_api_key: document.getElementById("tmdbKey").value.trim(),
+  };
+}
+function qbDirsPayload() {
+  return {
     download_base_path: document.getElementById("downloadRoot").value.trim(),
     metadata_save_path: document.getElementById("metaRoot").value.trim(),
+  };
+}
+function qbCallbackPayload() {
+  const am = document.getElementById("archiveMode").value;
+  return {
     bdmv_mode: document.getElementById("bdmvMode").value,
-    archive_dir: archiveDir,
+    archive_dir: am === "custom" ? document.getElementById("archiveCustom").value.trim() : am,
   };
 }
 
@@ -362,8 +369,12 @@ window.addEventListener("DOMContentLoaded", async function () {
   };
 
   document.getElementById("btnSaveQb").onclick = async function () {
-    const r = await post("/api/config/qb", qbConfigPayload());
+    const r = await post("/api/config/qb", qbBasicPayload());
     setMsg("qbTestResult", r.ok ? "已保存到 box_qb_config.json" : "保存失败", r.ok ? "ok" : "err");
+  };
+  document.getElementById("btnSaveCallback").onclick = async function () {
+    const r = await post("/api/config/qb", qbCallbackPayload());
+    setMsg("callbackMsg", r.ok ? "已保存到 box_qb_config.json" : "保存失败", r.ok ? "ok" : "err");
   };
   document.getElementById("archiveMode").onchange = toggleArchiveCustom;
   document.getElementById("btnTestQb").onclick = async function () {
@@ -372,7 +383,7 @@ window.addEventListener("DOMContentLoaded", async function () {
     setMsg("qbTestResult", r.msg, r.ok ? "ok" : "err");
   };
   document.getElementById("btnSaveSettings").onclick = async function () {
-    const r1 = await post("/api/config/qb", qbConfigPayload());
+    const r1 = await post("/api/config/qb", qbDirsPayload());
     const r2 = await post("/api/config/interval", {
       interval_sec: document.getElementById("intervalSec").value.trim(),
     });
