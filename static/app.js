@@ -220,7 +220,15 @@ function renderFailedLinks(rs) {
   card.style.display = failed.length ? "" : "none";
 }
 
+async function refreshFailedArchive() {
+  const d = await api("/api/failed");
+  const urls = d.urls || [];
+  document.getElementById("failedArchiveText").value = d.text || "";
+  document.getElementById("failedArchiveCount").textContent = urls.length ? urls.length + " 条" : "";
+}
+
 async function refreshResults() {
+  refreshFailedArchive();
   const d = await api("/api/results");
   const box = document.getElementById("resultBox");
   const rs = d.results || [];
@@ -233,6 +241,7 @@ async function refreshResults() {
   const labelMap = { ok: "成功", fail: "失败", skip: "跳过", filter: "过滤" };
   box.innerHTML = rs.map(function (r) {
     const st = (labelMap[r.status] || r.status);
+    const isDup = r.status === "skip" && String(r.detail || "").indexOf("已推送过") !== -1;
     const meta = [r.imdb ? "IMDb: " + r.imdb : "", r.tags ? "tag: " + r.tags : "",
                   r.savepath ? r.savepath : ""].filter(Boolean).join(" · ");
     return '<div class="result-row">' +
@@ -242,6 +251,7 @@ async function refreshResults() {
         (meta ? '<div class="result-meta">' + esc(meta) + '</div>' : "") +
         '<div class="result-detail">' + esc(r.detail) + '</div>' +
         '<div class="result-url">' + esc(r.url) + (r.site ? ' · ' + esc(r.site) : '') + '</div>' +
+        (isDup ? '<label style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;color:var(--primary);cursor:pointer"><input type="checkbox" class="dup-chk" value="' + esc(r.url) + '"> 选中解除去重</label>' : '') +
       '</div></div>';
   }).join("");
   const ok = rs.filter(function (r) { return r.status === "ok"; }).length;
@@ -319,6 +329,35 @@ window.addEventListener("DOMContentLoaded", async function () {
     if (!v) return;
     txt.value = v; updateUrlCount();
     setMsg("failedMsg", "已填回地址框", "ok");
+  };
+  document.getElementById("btnCopyFailedArchive").onclick = async function () {
+    const box = document.getElementById("failedArchiveText");
+    const v = box.value;
+    if (!v) return;
+    try { await navigator.clipboard.writeText(v); }
+    catch (e) { box.focus(); box.select(); document.execCommand("copy"); }
+    setMsg("failedArchiveMsg", "已复制", "ok");
+  };
+  document.getElementById("btnRefillFailedArchive").onclick = function () {
+    const v = document.getElementById("failedArchiveText").value;
+    if (!v) return;
+    txt.value = v; updateUrlCount();
+    setMsg("failedArchiveMsg", "已填回地址框", "ok");
+  };
+  document.getElementById("btnClearFailedArchive").onclick = async function () {
+    if (!confirm("确定清空失败链接归档?\n归档存于 emrcp_web_failed.txt，清空后不可恢复。")) return;
+    const r = await post("/api/failed/clear");
+    if (r.ok) { await refreshFailedArchive(); await refreshStatus(); }
+    setMsg("failedArchiveMsg", r.ok ? "已清空归档" : "清空失败", r.ok ? "ok" : "err");
+  };
+  document.getElementById("btnRemoveSelectedDup").onclick = async function () {
+    const urls = Array.prototype.slice.call(document.querySelectorAll(".dup-chk:checked"))
+      .map(function (c) { return c.value; });
+    if (!urls.length) { setMsg("seenMsg", "请先在结果中勾选重复条目", "err"); return; }
+    const r = await post("/api/seen/remove", { urls: urls });
+    setMsg("seenMsg", r.ok ? ("已解除 " + r.removed + " 条去重，重新提交即可推送") : "操作失败",
+           r.ok ? "ok" : "err");
+    if (r.ok) await refreshStatus();
   };
 
   document.getElementById("btnSubmit").onclick = async function () {

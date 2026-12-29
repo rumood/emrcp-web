@@ -70,10 +70,24 @@
           <span id="failedMsg" class="inline-msg"></span>
         </div>
       </div>
+      <div class="card" id="failedArchiveCard" style="margin-top:16px">
+        <div class="card-head"><h2>失败链接归档</h2><span class="hint" id="failedArchiveCount"></span></div>
+        <textarea id="failedArchiveText" class="big-textarea" readonly style="min-height:100px"></textarea>
+        <div class="btn-row" style="margin-top:10px">
+          <button id="btnCopyFailedArchive" class="btn btn-ghost">复制归档链接</button>
+          <button id="btnRefillFailedArchive" class="btn btn-ghost">填回地址框</button>
+          <button id="btnClearFailedArchive" class="btn btn-ghost btn-sm">清空归档</button>
+          <span id="failedArchiveMsg" class="inline-msg"></span>
+        </div>
+      </div>
       <div class="card" style="margin-top:16px">
         <div class="card-head"><h2>去重记录</h2><span class="hint">emrcp_web_seen.json</span></div>
-        <p class="tip">同一站点同一种子 ID 只推送一次，记录存于 <code>emrcp_web_seen.json</code>，不影响 <code>links.txt</code> 流程。</p>
-        <button id="btnClearSeen" class="btn btn-ghost btn-sm">清空去重记录</button>
+        <p class="tip">同一站点同一种子 ID 只推送一次，记录存于 <code>emrcp_web_seen.json</code>，不影响 <code>links.txt</code> 流程。结果中勾选「已推送过(去重)」的条目可选择性解除，也可一次清空全部。</p>
+        <div class="btn-row">
+          <button id="btnRemoveSelectedDup" class="btn btn-ghost btn-sm">解除结果中选中的去重</button>
+          <button id="btnClearSeen" class="btn btn-ghost btn-sm">清空全部去重记录</button>
+          <span id="seenMsg" class="inline-msg"></span>
+        </div>
       </div>
     </section>
 

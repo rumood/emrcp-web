@@ -25,6 +25,7 @@ QB_CONFIG_PATH = os.path.join(EMRCP_HOME, "box_qb_config.json")
 SITE_CONFIG_PATH = os.path.join(EMRCP_HOME, "site_config.json")
 WEB_PREFS_PATH = os.path.join(EMRCP_HOME, "emrcp_web.json")
 SEEN_PATH = os.path.join(EMRCP_HOME, "emrcp_web_seen.json")
+FAILED_PATH = os.path.join(EMRCP_HOME, "emrcp_web_failed.txt")
 AUTH_PATH = os.path.join(EMRCP_HOME, "emrcp_web_auth.json")
 SECRET_PATH = os.path.join(EMRCP_HOME, "emrcp_web_secret.key")
 RUN_LOG_PATH = os.path.join(EMRCP_HOME, "logs_bdmv", "emrcp_web.log")
@@ -183,6 +184,46 @@ def load_seen():
 
 def persist_seen():
     save_json(SEEN_PATH, sorted(seen), private=True)
+
+
+def load_failed_urls():
+    try:
+        with open(FAILED_PATH, "r", encoding="utf-8", errors="replace") as f:
+            out, got = [], set()
+            for line in f:
+                u = line.strip()
+                if u and u not in got:
+                    got.add(u)
+                    out.append(u)
+            return out
+    except OSError:
+        return []
+
+
+def append_failed_url(url):
+    u = (url or "").strip()
+    if not u:
+        return False
+    with state_lock:
+        if u in set(load_failed_urls()):
+            return False
+        try:
+            with open(FAILED_PATH, "a", encoding="utf-8") as f:
+                f.write(u + "\n")
+            os.chmod(FAILED_PATH, 0o600)
+            return True
+        except OSError as e:
+            add_log("ERROR", "失败归档写入异常: %s" % e)
+            return False
+
+
+def clear_failed_urls():
+    with state_lock:
+        try:
+            if os.path.exists(FAILED_PATH):
+                os.remove(FAILED_PATH)
+        except OSError as e:
+            add_log("ERROR", "失败归档清空异常: %s" % e)
 
 
 load_all_config()
@@ -1282,6 +1323,8 @@ def submit_batch_worker(text):
                 time.sleep(interval)
             r = process_one(url)
             add_result(r)
+            if r.get("status") == "fail":
+                append_failed_url(r.get("url"))
             if r.get("status") == "ok":
                 okc += 1
         add_log("INFO", "批量提交完成: %d/%d 成功" % (okc, len(urls)))
@@ -1323,6 +1366,7 @@ def api_status():
             "submitting": submitting,
             "site_count": len(sites_as_list()),
             "seen_count": len(seen),
+            "failed_count": len(load_failed_urls()),
             "last_log": logs[-1]["msg"] if logs else "",
         })
 
@@ -1440,6 +1484,40 @@ def api_clear_seen():
         seen = set()
     persist_seen()
     add_log("INFO", "已清空去重记录")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/seen/remove", methods=["POST"])
+def api_remove_seen():
+    d = request.get_json(force=True) or {}
+    raw = d.get("urls") or ([d.get("url")] if d.get("url") else [])
+    guids = set()
+    for item in raw:
+        u = str(item or "").strip()
+        if u:
+            guids.add(guid_for_url(u))
+    removed = 0
+    with state_lock:
+        for g in guids:
+            if g in seen:
+                seen.remove(g)
+                removed += 1
+    if removed:
+        persist_seen()
+        add_log("INFO", "已选择性解除去重 %d 条" % removed)
+    return jsonify({"ok": True, "removed": removed})
+
+
+@app.route("/api/failed")
+def api_failed():
+    urls = load_failed_urls()
+    return jsonify({"urls": urls, "text": "\n".join(urls), "count": len(urls)})
+
+
+@app.route("/api/failed/clear", methods=["POST"])
+def api_clear_failed():
+    clear_failed_urls()
+    add_log("INFO", "已清空失败归档")
     return jsonify({"ok": True})
 
 
