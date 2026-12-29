@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if mode == 'setup' %}初始化管理员{% else %}登录{% endif %} - emrcp-web</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .auth-wrap { max-width:420px; margin:10vh auto; padding:0 16px; }
+    .auth-title { text-align:center; margin-bottom:18px; }
+    .auth-logo { display:inline-block; width:42px; height:42px; line-height:42px; border-radius:12px;
+      background:var(--primary); color:#fff; font-size:22px; font-weight:700; margin-bottom:10px; }
+    .auth-title h1 { font-size:20px; margin:0 0 4px; }
+    .auth-title p { font-size:12.5px; color:var(--muted); margin:0; }
+    .auth-card { padding:22px 24px; }
+    .auth-card .form-row { margin-bottom:14px; }
+    .auth-card .btn-primary { width:100%; }
+    .auth-foot { text-align:center; font-size:11.5px; color:var(--muted); margin-top:14px; }
+  </style>
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-title">
+    <div class="auth-logo">E</div>
+    <h1>emrcp-web</h1>
+    <p>{% if mode == 'setup' %}首次使用，请设置管理员账号{% else %}请输入账号密码登录控制台{% endif %}</p>
+  </div>
+  <div class="card auth-card">
+    <div class="form-row"><label>用户名</label><input id="authUser" type="text" autocomplete="username" placeholder="2~40 个字符"></div>
+    <div class="form-row"><label>密码</label><input id="authPass" type="password" autocomplete="current-password" placeholder="{% if mode == 'setup' %}至少 8 位{% else %}登录密码{% endif %}"></div>
+    {% if mode == 'setup' %}
+    <div class="form-row"><label>确认密码</label><input id="authConfirm" type="password" autocomplete="new-password" placeholder="再次输入密码"></div>
+    {% endif %}
+    {% if token_required %}
+    <div class="form-row"><label>访问口令（EMRCP_WEB_TOKEN）</label><input id="authToken" type="password" placeholder="仅开启了该口令时填写"></div>
+    {% endif %}
+    <div class="btn-row"><button id="btnAuth" class="btn btn-primary">{% if mode == 'setup' %}创建账号并进入{% else %}登录{% endif %}</button></div>
+    <div id="authMsg" class="inline-msg" style="margin-top:10px;text-align:center"></div>
+  </div>
+  <div class="auth-foot">配置文件仅保存在服务器本机，权限 600</div>
+</div>
+<script>
+(function () {
+  var mode = {{ mode|tojson }};
+  var btn = document.getElementById("btnAuth");
+  var msg = document.getElementById("authMsg");
+  function show(text, kind) { msg.textContent = text || ""; msg.className = "inline-msg" + (kind ? " " + kind : ""); }
+  function enter() { location.href = "/"; }
+  btn.onclick = async function () {
+    var d = {
+      username: document.getElementById("authUser").value.trim(),
+      password: document.getElementById("authPass").value
+    };
+    if (mode === "setup") d.confirm = document.getElementById("authConfirm").value;
+    var h = { "Content-Type": "application/json" };
+    var tokenEl = document.getElementById("authToken");
+    if (tokenEl && tokenEl.value) h["X-Token"] = tokenEl.value.trim();
+    btn.disabled = true;
+    show("提交中...", "");
+    try {
+      var r = await fetch(mode === "setup" ? "/api/setup" : "/api/login", {
+        method: "POST", headers: h, body: JSON.stringify(d)
+      });
+      var j = await r.json();
+      if (j.ok) { enter(); return; }
+      if (j.need_setup) { location.href = "/setup"; return; }
+      show(j.msg || "操作失败", "err");
+    } catch (e) { show(String(e), "err"); }
+    btn.disabled = false;
+  };
+  document.addEventListener("keydown", function (e) { if (e.key === "Enter") btn.click(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>emrcp-web - 种子提交控制台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .big-textarea { width:100%; min-height:200px; font-family: Consolas, Monaco, monospace;
+      font-size:13px; line-height:1.6; resize:vertical; }
+    .result-row { display:flex; gap:10px; align-items:flex-start; padding:8px 10px;
+      border-bottom:1px solid var(--line); font-size:12.5px; }
+    .result-row:last-child { border-bottom:none; }
+    .result-tag { flex:0 0 56px; text-align:center; font-size:11px; padding:2px 0; border-radius:5px; font-weight:600; }
+    .result-tag.ok { background:var(--green-soft); color:var(--green); }
+    .result-tag.fail { background:#fdecec; color:#d33; }
+    .result-tag.skip { background:#eef0f4; color:var(--muted); }
+    .result-tag.filter { background:var(--amber-soft); color:var(--amber); }
+    .result-main { flex:1; min-width:0; word-break:break-all; }
+    .result-title { color:var(--text); font-weight:500; }
+    .result-meta { color:var(--primary-dark); font-size:11px; margin-top:2px; }
+    .result-url { color:var(--muted); font-size:11px; }
+    .result-detail { color:var(--muted); font-size:11px; margin-top:2px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="logo">E</span><div><h1>emrcp-web</h1><p>粘贴详情页，自动打 IMDb tag 并按同源规则下载</p></div></div>
+    <div class="status-bar">
+      <span id="statusBadge" class="badge">连接中...</span>
+      <span id="statusMeta" class="status-meta"></span>
+      <span class="status-meta">{{ user }}</span>
+      <a href="/logout" class="btn btn-ghost btn-sm">退出</a>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="submit">批量提交</button>
+    <button class="tab" data-tab="sites">站点配置</button>
+    <button class="tab" data-tab="settings">连接与设置</button>
+    <button class="tab" data-tab="logs">运行日志</button>
+  </nav>
+
+  <main>
+    <section id="tab-submit" class="panel active">
+      <div class="notice">一行一个粘贴种子详情页（或下载直链）。程序按 <strong>站点页解析 IMDb → qB tag 与下载目录同源 → 写元数据 txt</strong> 流程提交；无 IMDb 时不设 tag，交给下游 <code>tmdb_verified</code> 或本地 NFO 回退。</div>
+      <div class="card">
+        <div class="card-head"><h2>详情页地址</h2><span class="hint" id="urlCount">0 个地址</span></div>
+        <textarea id="urlText" class="big-textarea" placeholder="https://totheglory.im/t/837503/&#10;https://hhanclub.net/details.php?id=12345"></textarea>
+        <div class="field-hint">支持 <code>#</code> 注释行、空行和 <code>1. </code> 序号前缀。地址域名需匹配已配置站点。</div>
+        <div class="btn-row" style="margin-top:12px">
+          <button id="btnSubmit" class="btn btn-primary">开始提交</button>
+          <button id="btnLoadLinks" class="btn btn-ghost">导入 links.txt</button>
+          <button id="btnClearText" class="btn btn-ghost">清空</button>
+          <span id="submitMsg" class="inline-msg"></span>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><h2>提交结果</h2><span class="hint" id="resultSummary"></span></div>
+        <div id="resultBox"><div class="muted">还没有提交记录</div></div>
+      </div>
+      <div class="card" id="failedCard" style="margin-top:16px;display:none">
+        <div class="card-head"><h2>本次失败链接</h2><span class="hint" id="failedCount"></span></div>
+        <textarea id="failedText" class="big-textarea" readonly style="min-height:110px"></textarea>
+        <div class="btn-row" style="margin-top:10px">
+          <button id="btnCopyFailed" class="btn btn-ghost">复制失败链接</button>
+          <button id="btnRefillFailed" class="btn btn-ghost">填回地址框</button>
+          <span id="failedMsg" class="inline-msg"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-sites" class="panel">
+      <div class="notice">站点配置直接读写 <code>site_config.json</code>，与命令行 <code>add_Torrents.py</code> 共用。填「URL 关键词 / 域名」用于自动归类，多个用逗号分隔。</div>
+      <div id="siteGrid" class="group-grid"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><h2>添加站点</h2></div>
+        <div class="form-two">
+          <div class="form-row"><label>站点名称</label><input id="sName" type="text" placeholder="如 HHClub"></div>
+          <div class="form-row"><label>URL 关键词 / 域名（逗号分隔）</label><input id="sKeywords" type="text" placeholder="如 hhanclub.net, hhclub"></div>
+        </div>
+        <div class="form-two">
+          <div class="form-row"><label>hostname</label><input id="sHost" type="text" placeholder="如 hhanclub.net"></div>
+          <div class="form-row"><label>passkey（用于构造下载直链）</label><input id="sPasskey" type="text"></div>
+        </div>
+        <div class="form-row"><label>详情页凭证（cURL / Cookie，可选）</label><textarea id="sCookie" rows="3" placeholder="F12 → 网络 → 右键详情请求 → 复制为 cURL，整段粘贴"></textarea><div class="field-hint">含 Cookie 与 UA，自动提取配对；留空可能被 Cloudflare 拦截。</div></div>
+        <div class="form-two">
+          <div class="form-row"><label>专属父目录（可选）</label><input id="sPath" type="text" placeholder="留空用全局下载根目录"></div>
+          <div class="form-row"><label>目录命名模板（可选）</label><input id="sPattern" type="text" placeholder="留空自动 {站点}_{ID}_{IMDb}"></div>
+        </div>
+        <div class="field-hint" style="margin-bottom:12px">默认目录：<b>下载根目录/{站点名}_{种子ID}_{IMDb}</b>；HHClub 无 IMDb 时用豆瓣号。模板支持 <code>{id}</code>、<code>{imdb}</code>、<code>{site}</code>。</div>
+        <details class="filter-fs"><summary style="cursor:pointer;font-weight:500;color:var(--primary)">种子过滤（可选，点击展开）</summary>
+          <div style="margin-top:12px">
+            <div class="form-row"><label>包含关键词（逗号分隔）</label><input id="sFInc" type="text"></div>
+            <div class="form-two">
+              <div class="form-row"><label>包含匹配</label><select id="sFIncMode"><option value="or">或(任一)</option><option value="and">与(全部)</option></select></div>
+              <div class="form-row"><label>排除匹配</label><select id="sFExcMode"><option value="or">或(任一)</option><option value="and">与(全部)</option></select></div>
+            </div>
+            <div class="form-row"><label>排除关键词（逗号分隔）</label><input id="sFExc" type="text"></div>
+            <div class="form-two">
+              <div class="form-row"><label>最小大小(GB)</label><input id="sFMin" type="number" min="0" step="0.1"></div>
+              <div class="form-row"><label>最大大小(GB)</label><input id="sFMax" type="number" min="0" step="0.1"></div>
+            </div>
+            <div class="form-row"><label>分辨率</label><div class="check-row" id="sFRes">
+              <label><input type="checkbox" value="2160p"> 2160p/4K</label>
+              <label><input type="checkbox" value="1080p"> 1080p</label>
+              <label><input type="checkbox" value="720p"> 720p</label>
+            </div></div>
+          </div>
+        </details>
+        <div class="btn-row" style="margin-top:12px"><button id="btnAddSite" class="btn btn-primary">添加站点</button><span id="siteMsg" class="inline-msg"></span></div>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="panel">
+      <div class="grid two">
+        <div class="card">
+          <div class="card-head"><h2>qBittorrent 与 TMDb</h2><span class="hint">box_qb_config.json</span></div>
+          <div class="form-row"><label>WebUI 地址</label><input id="qbUrl" type="text" placeholder="http://127.0.0.1:8080"></div>
+          <div class="form-two">
+            <div class="form-row"><label>用户名</label><input id="qbUser" type="text"></div>
+            <div class="form-row"><label>密码</label><input id="qbPass" type="password"></div>
+          </div>
+          <div class="form-row"><label>TMDb v3 API Key</label><input id="tmdbKey" type="password" placeholder="供下游 torcp 使用"></div>
+          <div class="btn-row"><button id="btnSaveQb" class="btn btn-primary">保存配置</button><button id="btnTestQb" class="btn btn-ghost">测试连接</button><span id="qbTestResult" class="inline-msg"></span></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>目录与节流</h2></div>
+          <div class="form-row"><label>下载根目录（download_base_path）</label><input id="downloadRoot" type="text" placeholder="/home/boxbox/qbittorrent/download"></div>
+          <div class="form-row"><label>元数据目录（metadata_save_path）</label><input id="metaRoot" type="text" placeholder="/home/boxbox/title"></div>
+          <div class="form-row"><label>提交间隔（秒）</label><input id="intervalSec" type="number" min="0" step="1" placeholder="5"></div>
+          <div class="btn-row"><button id="btnSaveSettings" class="btn btn-primary">保存设置</button><span id="settingsMsg" class="inline-msg"></span></div>
+          <p class="tip">目录与元数据配置同样写入 <code>box_qb_config.json</code>，命令行 <code>add_Torrents.py</code> 立即生效。</p>
+          <hr>
+          <h3 class="sub-title">去重记录</h3>
+          <p class="tip">同一站点同一种子 ID 只推送一次，记录存于 <code>emrcp_web_seen.json</code>，不影响 <code>links.txt</code> 流程。</p>
+          <button id="btnClearSeen" class="btn btn-ghost btn-sm">清空去重记录</button>
+          <hr>
+          <h3 class="sub-title">修改登录密码</h3>
+          <div class="form-row"><label>原密码</label><input id="oldPass" type="password"></div>
+          <div class="form-row"><label>新密码（至少 8 位）</label><input id="newPass" type="password"></div>
+          <div class="btn-row"><button id="btnChangePass" class="btn btn-ghost btn-sm">修改密码</button><span id="passMsg" class="inline-msg"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-logs" class="panel">
+      <div class="card">
+        <div class="card-head"><h2>运行日志</h2><div class="head-actions"><button id="btnRefreshLogs" class="btn btn-ghost btn-sm">刷新</button></div></div>
+        <div id="logBox" class="logbox"><div class="muted">加载中...</div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="modal" class="modal-mask" style="display:none">
+  <div class="modal">
+    <div class="modal-head"><h2>编辑站点</h2><button id="modalClose" class="modal-x">×</button></div>
+    <div class="modal-body">
+      <input id="editSid" type="hidden">
+      <div class="form-two">
+        <div class="form-row"><label>站点名称</label><input id="editName" type="text"></div>
+        <div class="form-row"><label>URL 关键词 / 域名</label><input id="editKeywords" type="text"></div>
+      </div>
+      <div class="form-two">
+        <div class="form-row"><label>hostname</label><input id="editHost" type="text"></div>
+        <div class="form-row"><label>passkey</label><input id="editPasskey" type="text"></div>
+      </div>
+      <div class="form-row"><label>详情页凭证（cURL）</label><textarea id="editCookie" rows="3"></textarea></div>
+      <div class="form-two">
+        <div class="form-row"><label>专属父目录</label><input id="editPath" type="text"></div>
+        <div class="form-row"><label>目录命名模板</label><input id="editPattern" type="text"></div>
+      </div>
+      <fieldset class="filter-fs">
+        <legend>种子过滤</legend>
+        <div class="form-row"><label>包含关键词</label><input id="editFInc" type="text"></div>
+        <div class="form-two">
+          <div class="form-row"><label>包含匹配</label><select id="editFIncMode"><option value="or">或(任一)</option><option value="and">与(全部)</option></select></div>
+          <div class="form-row"><label>排除匹配</label><select id="editFExcMode"><option value="or">或(任一)</option><option value="and">与(全部)</option></select></div>
+        </div>
+        <div class="form-row"><label>排除关键词</label><input id="editFExc" type="text"></div>
+        <div class="form-two">
+          <div class="form-row"><label>最小大小(GB)</label><input id="editFMin" type="number" min="0" step="0.1"></div>
+          <div class="form-row"><label>最大大小(GB)</label><input id="editFMax" type="number" min="0" step="0.1"></div>
+        </div>
+        <div class="form-row"><label>分辨率</label><div class="check-row" id="editFRes">
+          <label><input type="checkbox" value="2160p"> 2160p/4K</label>
+          <label><input type="checkbox" value="1080p"> 1080p</label>
+          <label><input type="checkbox" value="720p"> 720p</label>
+        </div></div>
+      </fieldset>
+      <div id="editMsg" class="inline-msg"></div>
+    </div>
+    <div class="modal-foot"><button id="modalCancel" class="btn btn-ghost">取消</button><button id="modalSave" class="btn btn-primary">保存</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

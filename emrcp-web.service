@@ -1,0 +1,19 @@
+[Unit]
+Description=emrcp-web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/boxbox/emrcp-web
+Environment=EMRCP_HOME=/home/boxbox
+Environment=EMRCP_WEB_HOST=127.0.0.1
+Environment=EMRCP_WEB_PORT=5001
+ExecStart=/usr/bin/python3 /home/boxbox/emrcp-web/app.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
