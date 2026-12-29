@@ -78,6 +78,26 @@ function siteFields(prefix, s) {
   };
 }
 
+function toggleArchiveCustom() {
+  const mode = document.getElementById("archiveMode").value;
+  document.getElementById("archiveCustomRow").style.display = mode === "custom" ? "" : "none";
+}
+
+function qbConfigPayload() {
+  const am = document.getElementById("archiveMode").value;
+  const archiveDir = am === "custom" ? document.getElementById("archiveCustom").value.trim() : am;
+  return {
+    address: document.getElementById("qbUrl").value.trim(),
+    username: document.getElementById("qbUser").value.trim(),
+    password: document.getElementById("qbPass").value.trim(),
+    tmdb_api_key: document.getElementById("tmdbKey").value.trim(),
+    download_base_path: document.getElementById("downloadRoot").value.trim(),
+    metadata_save_path: document.getElementById("metaRoot").value.trim(),
+    bdmv_mode: document.getElementById("bdmvMode").value,
+    archive_dir: archiveDir,
+  };
+}
+
 async function loadConfig() {
   CFG = await api("/api/config");
   document.getElementById("qbUrl").value = CFG.qb.address || "";
@@ -86,6 +106,18 @@ async function loadConfig() {
   document.getElementById("tmdbKey").value = CFG.qb.tmdb_api_key || "";
   document.getElementById("downloadRoot").value = CFG.qb.download_base_path || "";
   document.getElementById("metaRoot").value = CFG.qb.metadata_save_path || "";
+  document.getElementById("bdmvMode").value = CFG.qb.bdmv_mode || "skip";
+  const ad = CFG.qb.archive_dir || "";
+  const am = document.getElementById("archiveMode");
+  if (ad === "/home/boxbox/finish" || ad === "/home/boxbox/welldone") {
+    am.value = ad;
+  } else if (ad) {
+    am.value = "custom";
+    document.getElementById("archiveCustom").value = ad;
+  } else {
+    am.value = "";
+  }
+  toggleArchiveCustom();
   document.getElementById("intervalSec").value =
     (CFG.prefs && CFG.prefs.interval_sec !== undefined ? CFG.prefs.interval_sec : 5);
   renderSites();
@@ -330,30 +362,17 @@ window.addEventListener("DOMContentLoaded", async function () {
   };
 
   document.getElementById("btnSaveQb").onclick = async function () {
-    const r = await post("/api/config/qb", {
-      address: document.getElementById("qbUrl").value.trim(),
-      username: document.getElementById("qbUser").value.trim(),
-      password: document.getElementById("qbPass").value.trim(),
-      tmdb_api_key: document.getElementById("tmdbKey").value.trim(),
-      download_base_path: document.getElementById("downloadRoot").value.trim(),
-      metadata_save_path: document.getElementById("metaRoot").value.trim(),
-    });
+    const r = await post("/api/config/qb", qbConfigPayload());
     setMsg("qbTestResult", r.ok ? "已保存到 box_qb_config.json" : "保存失败", r.ok ? "ok" : "err");
   };
+  document.getElementById("archiveMode").onchange = toggleArchiveCustom;
   document.getElementById("btnTestQb").onclick = async function () {
     setMsg("qbTestResult", "测试中...", "");
     const r = await post("/api/test/qb");
     setMsg("qbTestResult", r.msg, r.ok ? "ok" : "err");
   };
   document.getElementById("btnSaveSettings").onclick = async function () {
-    const r1 = await post("/api/config/qb", {
-      address: document.getElementById("qbUrl").value.trim(),
-      username: document.getElementById("qbUser").value.trim(),
-      password: document.getElementById("qbPass").value.trim(),
-      tmdb_api_key: document.getElementById("tmdbKey").value.trim(),
-      download_base_path: document.getElementById("downloadRoot").value.trim(),
-      metadata_save_path: document.getElementById("metaRoot").value.trim(),
-    });
+    const r1 = await post("/api/config/qb", qbConfigPayload());
     const r2 = await post("/api/config/interval", {
       interval_sec: document.getElementById("intervalSec").value.trim(),
     });

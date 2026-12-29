@@ -44,6 +44,8 @@ DEFAULT_QB_CONFIG = {
     "tmdb_api_key": "",
     "download_base_path": "/home/boxbox/qbittorrent/download",
     "metadata_save_path": "/home/boxbox/title",
+    "bdmv_mode": "skip",
+    "archive_dir": "",
 }
 DEFAULT_PREFS = {"interval_sec": 5}
 
@@ -104,7 +106,7 @@ def _chown_to_home(path, st, mode=None):
 
 def _shared_callback_paths():
     paths = [os.path.join(EMRCP_HOME, rel) for rel in SHARED_CALLBACK_DIRS]
-    for key in ("download_base_path", "metadata_save_path"):
+    for key in ("download_base_path", "metadata_save_path", "archive_dir"):
         val = (qb_config.get(key) or "").strip()
         if val:
             paths.append(val)
@@ -140,6 +142,8 @@ def load_all_config():
     qb_config = load_json(QB_CONFIG_PATH, DEFAULT_QB_CONFIG)
     for k, v in DEFAULT_QB_CONFIG.items():
         qb_config.setdefault(k, v)
+    if qb_config.get("bdmv_mode") not in ("skip", "pack"):
+        qb_config["bdmv_mode"] = "skip"
     site_config = load_json(SITE_CONFIG_PATH, {"site_keywords": {}})
     if not isinstance(site_config.get("site_keywords"), dict):
         site_config["site_keywords"] = {}
@@ -1327,11 +1331,16 @@ def api_status():
 def api_set_qb():
     d = request.get_json(force=True) or {}
     for k in ("address", "username", "password", "tmdb_api_key",
-              "download_base_path", "metadata_save_path"):
+              "download_base_path", "metadata_save_path", "bdmv_mode", "archive_dir"):
         if k in d:
             qb_config[k] = str(d.get(k) or "").strip()
     if qb_config.get("address"):
         qb_config["address"] = qb_config["address"].rstrip("/")
+    if qb_config.get("bdmv_mode") not in ("skip", "pack"):
+        qb_config["bdmv_mode"] = "skip"
+    qb_config["archive_dir"] = qb_config.get("archive_dir", "").rstrip("/")
+    if qb_config["archive_dir"] and not qb_config["archive_dir"].startswith("/"):
+        qb_config["archive_dir"] = ""
     save_qb_config()
     return jsonify({"ok": True})
 

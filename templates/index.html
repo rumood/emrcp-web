@@ -137,6 +137,24 @@
           <p class="tip">同一站点同一种子 ID 只推送一次，记录存于 <code>emrcp_web_seen.json</code>，不影响 <code>links.txt</code> 流程。</p>
           <button id="btnClearSeen" class="btn btn-ghost btn-sm">清空去重记录</button>
           <hr>
+          <h3 class="sub-title">回调策略</h3>
+          <div class="form-row"><label>BDMV 原盘处理</label>
+            <select id="bdmvMode">
+              <option value="skip">跳过，不做处理</option>
+              <option value="pack">排队打包为 ISO（需 genisoimage）</option>
+            </select>
+          </div>
+          <div class="form-row"><label>原下载目录归档</label>
+            <select id="archiveMode">
+              <option value="">不归档，保留原目录</option>
+              <option value="/home/boxbox/finish">/home/boxbox/finish</option>
+              <option value="/home/boxbox/welldone">/home/boxbox/welldone</option>
+              <option value="custom">自定义目录</option>
+            </select>
+          </div>
+          <div class="form-row" id="archiveCustomRow" style="display:none"><label>自定义归档目录</label><input id="archiveCustom" type="text" placeholder="/home/boxbox/..."></div>
+          <p class="tip">同样写入 <code>box_qb_config.json</code>，下次 qB 完成回调生效；打包成功会删除原 BDMV 目录。</p>
+          <hr>
           <h3 class="sub-title">修改登录密码</h3>
           <div class="form-row"><label>原密码</label><input id="oldPass" type="password"></div>
           <div class="form-row"><label>新密码（至少 8 位）</label><input id="newPass" type="password"></div>
