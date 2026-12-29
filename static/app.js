@@ -355,17 +355,27 @@ window.addEventListener("DOMContentLoaded", async function () {
     if (r.ok) { await refreshFailedArchive(); await refreshStatus(); }
     setMsg("failedArchiveMsg", r.ok ? "已清空归档" : "清空失败", r.ok ? "ok" : "err");
   };
-  document.getElementById("btnRemoveSelectedDup").onclick = async function () {
+  async function removeSelectedDups() {
     const urls = Array.prototype.slice.call(document.querySelectorAll(".dup-chk:checked"))
       .map(function (c) { return c.value; });
-    if (!urls.length) { setMsg("seenMsg", "请先在结果中勾选重复条目", "err"); return; }
+    if (!urls.length) { setMsg("seenMsg", "请先在结果中勾选重复条目", "err"); return null; }
     const r = await post("/api/seen/remove", { urls: urls });
-    setMsg("seenMsg", r.ok ? ("已解除 " + r.removed + " 条去重，重新提交即可推送") : "操作失败",
-           r.ok ? "ok" : "err");
-    if (r.ok) {
-      urls.forEach(function (u) { selectedDups.delete(u); });
-      await refreshStatus();
-    }
+    if (!r.ok) { setMsg("seenMsg", "操作失败", "err"); return null; }
+    urls.forEach(function (u) { selectedDups.delete(u); });
+    return { urls: urls, removed: r.removed };
+  }
+  document.getElementById("btnRemoveSelectedDup").onclick = async function () {
+    const d = await removeSelectedDups();
+    if (!d) return;
+    setMsg("seenMsg", "已解除 " + d.removed + " 条去重", "ok");
+    await refreshStatus();
+  };
+  document.getElementById("btnRemoveDupRefill").onclick = async function () {
+    const d = await removeSelectedDups();
+    if (!d) return;
+    txt.value = d.urls.join("\n"); updateUrlCount();
+    setMsg("seenMsg", "已解除 " + d.removed + " 条并填回地址框", "ok");
+    await refreshStatus();
   };
 
   document.getElementById("btnSubmit").onclick = async function () {

@@ -84,8 +84,9 @@
         <div class="card-head"><h2>去重记录</h2><span class="hint">emrcp_web_seen.json</span></div>
         <p class="tip">同一站点同一种子 ID 只推送一次，记录存于 <code>emrcp_web_seen.json</code>，不影响 <code>links.txt</code> 流程。结果中勾选「已推送过(去重)」的条目可选择性解除，也可一次清空全部。</p>
         <div class="btn-row">
-          <button id="btnRemoveSelectedDup" class="btn btn-ghost btn-sm">解除结果中选中的去重</button>
-          <button id="btnClearSeen" class="btn btn-ghost btn-sm">清空全部去重记录</button>
+          <button id="btnRemoveSelectedDup" class="btn btn-ghost btn-sm">解除选中</button>
+          <button id="btnRemoveDupRefill" class="btn btn-ghost btn-sm">解除并填回</button>
+          <button id="btnClearSeen" class="btn btn-ghost btn-sm">清空全部</button>
           <span id="seenMsg" class="inline-msg"></span>
         </div>
       </div>
